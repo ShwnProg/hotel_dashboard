@@ -1,0 +1,12 @@
+test_all_chart_queries_reconcile (test_analytics.AnalyticsTests.test_all_chart_queries_reconcile) ... ok
+test_booking_totals (test_analytics.AnalyticsTests.test_booking_totals) ... ok
+test_empty_and_injection (test_analytics.AnalyticsTests.test_empty_and_injection) ... ok
+test_etl_reconciliation (test_analytics.AnalyticsTests.test_etl_reconciliation) ... ok
+test_filters_against_raw (test_analytics.AnalyticsTests.test_filters_against_raw) ... ok
+test_monthly_roles (test_analytics.AnalyticsTests.test_monthly_roles) ... ok
+test_stay_totals (test_analytics.AnalyticsTests.test_stay_totals) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 1.527s
+
+OK

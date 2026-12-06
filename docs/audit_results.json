@@ -1,0 +1,148 @@
+{
+  "counts": {
+    "csv": 10000,
+    "raw": 10000,
+    "staging": 10000,
+    "booking": 10000,
+    "stay": 8169
+  },
+  "columns": 29,
+  "missing": 0,
+  "duplicates": 0,
+  "duplicate_ids": 0,
+  "csv_raw_differences": {},
+  "raw_stage_normalized_differences": {},
+  "date_ranges": {
+    "Booking_Date": [
+      "2024-01-01",
+      "2024-12-30"
+    ],
+    "Check_In_Date": [
+      "2024-01-02",
+      "2025-06-16"
+    ],
+    "Check_Out_Date": [
+      "2024-01-04",
+      "2025-06-23"
+    ]
+  },
+  "status": {
+    "Canceled": 1559,
+    "Check-In": 8169,
+    "No-Show": 272
+  },
+  "revenue": 591091140,
+  "check_in_revenue": 584087760,
+  "guests": 18169,
+  "nights": 27189,
+  "room_nights": 36636,
+  "stay_id_match": true,
+  "fact_duplicate_ids": 0,
+  "foreign_errors": {
+    "fact_booking.booking_date_key": 0,
+    "fact_booking.payment_method_key": 0,
+    "fact_booking.scheduled_check_in_date_key": 0,
+    "fact_booking.scheduled_check_out_date_key": 0,
+    "fact_booking.hotel_key": 0,
+    "fact_booking.room_type_key": 0,
+    "fact_booking.customer_type_key": 0,
+    "fact_booking.booking_channel_key": 0,
+    "fact_booking.meal_plan_key": 0,
+    "fact_booking.booking_status_key": 0,
+    "fact_stay.booking_date_key": 0,
+    "fact_stay.scheduled_check_in_date_key": 0,
+    "fact_stay.scheduled_check_out_date_key": 0,
+    "fact_stay.hotel_key": 0,
+    "fact_stay.room_type_key": 0,
+    "fact_stay.customer_type_key": 0,
+    "fact_stay.booking_channel_key": 0,
+    "fact_stay.meal_plan_key": 0
+  },
+  "dimension_counts": {
+    "dim_booking_channel": 4,
+    "dim_booking_status": 3,
+    "dim_customer_type": 4,
+    "dim_date": 540,
+    "dim_hotel": 96,
+    "dim_meal_plan": 4,
+    "dim_payment_method": 5,
+    "dim_room_type": 4
+  },
+  "quality": {
+    "guest_sum_mismatch": 0,
+    "scheduled_nights_mismatch": 0,
+    "lead_time_mismatch": 0,
+    "occupancy_outside_0_100": 0,
+    "rating_outside_0_5": 0,
+    "nonpositive_rooms": 0
+  },
+  "scehma-design.mwb": [
+    "dim_booking_channel",
+    "dim_booking_status",
+    "dim_customer_type",
+    "dim_date",
+    "dim_hotel",
+    "dim_meal_plan",
+    "dim_payment_method",
+    "dim_room_type",
+    "fact_booking",
+    "fact_stay"
+  ],
+  "scehma-design.mwb.bak": [
+    "dim_booking_channel",
+    "dim_booking_status",
+    "dim_customer_type",
+    "dim_date",
+    "dim_hotel",
+    "dim_meal_plan",
+    "dim_payment_method",
+    "dim_room_type",
+    "fact_booking",
+    "fact_stay"
+  ],
+  "stage_booking_id_match": true,
+  "stage_booking_value_differences": {
+    "booked_rooms": 0,
+    "booked_adults": 0,
+    "booked_children": 0,
+    "booked_total_guests": 0,
+    "scheduled_nights": 0,
+    "scheduled_weekend_nights": 0,
+    "source_discount_value": 0,
+    "source_extra_service_charges": 0,
+    "source_tax_amount": 0,
+    "source_revenue_amount": 0,
+    "source_occupancy_rate": 0,
+    "source_customer_rating": 0,
+    "lead_time_days": 0,
+    "room_price_per_night": 0,
+    "hotel_name": 0,
+    "hotel_type": 0,
+    "city": 0,
+    "room_type": 0,
+    "booking_channel": 0,
+    "customer_type": 0,
+    "meal_plan": 0,
+    "payment_method": 0,
+    "booking_status": 0,
+    "booking_date_key": 0,
+    "scheduled_check_in_date_key": 0,
+    "scheduled_check_out_date_key": 0
+  },
+  "stay_booking_value_differences": {
+    "recorded_adults": 0,
+    "recorded_children": 0,
+    "recorded_total_guests": 0,
+    "booking_date_key": 0,
+    "scheduled_check_in_date_key": 0,
+    "scheduled_check_out_date_key": 0,
+    "hotel_key": 0,
+    "room_type_key": 0,
+    "customer_type_key": 0,
+    "booking_channel_key": 0,
+    "meal_plan_key": 0,
+    "booked_rooms": 0,
+    "scheduled_nights": 0,
+    "scheduled_weekend_nights": 0
+  }
+}
