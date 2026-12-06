@@ -1,14 +1,15 @@
 """Shared Streamlit interface and four analytical page functions."""
 from datetime import datetime
 from html import escape
+import logging
 import re
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 from mysql.connector import Error
-from database import run_query
-from queries import DATE_RANGE, FILTER_OPTIONS, kpi_query, group_query, monthly_query
+from database import WarehouseConfigurationError, run_query
+from queries import DATE_RANGE, FILTER_OPTIONS, filter_options_query, kpi_query, group_query, monthly_query
 from analytics import number, ratio, percent, month_labels
 
 BLUE = '#305BD6'
@@ -16,15 +17,41 @@ INK = '#15233D'
 MUTED = '#53637C'
 GRID = '#E7EDF5'
 STATUS_COLORS = {'Check-In': BLUE, 'Canceled': '#E17B63', 'No-Show': '#D9A13C'}
+LOGGER = logging.getLogger(__name__)
+MYSQL_ERROR_HINTS = {
+    1044: 'Use a MySQL account with access to hotel_dw.',
+    1045: 'Check the MySQL username and password in .streamlit/secrets.toml.',
+    1049: 'Import source/hotel_dw.sql into a hotel_dw schema in MySQL Workbench.',
+    1054: 'Check that the local warehouse columns match source/hotel_dw.sql.',
+    1064: 'Check the SQL in queries.py for this part of the dashboard.',
+    1142: 'Use a MySQL account with SELECT access to the warehouse tables.',
+    1146: 'Check that all warehouse tables were imported into hotel_dw.',
+    2002: 'Check that MySQL is running and that the host and port match MySQL Workbench.',
+    2003: 'Check that MySQL is running and that the host and port match MySQL Workbench.',
+    2005: 'Check the MySQL host in .streamlit/secrets.toml.',
+    2013: 'Check the MySQL connection, then reload the dashboard.',
+}
 
 
-def query(sql, params=()):
-    """Give users a safe error message instead of exposing connection details."""
+def query(sql, params=(), *, label='warehouse data'):
+    """Run one dashboard query and report its purpose when it fails."""
     try:
         return run_query(sql, params)
-    except (Error, ValueError, OSError):
-        st.error('Cannot query hotel_dw. Check MySQL is running, the database is imported, and credentials are correct. See README.md.')
-        st.stop()
+    except WarehouseConfigurationError as error:
+        LOGGER.warning('Invalid MySQL configuration while loading %s', label)
+        message = str(error)
+    except Error as error:
+        LOGGER.warning('MySQL query failed while loading %s (code %s)', label, error.errno)
+        hint = MYSQL_ERROR_HINTS.get(
+            error.errno, 'Check the MySQL connection and the warehouse import. See the README for debugging.'
+        )
+        message = f'MySQL error {error.errno}. {hint}' if error.errno else hint
+    except (ValueError, OSError) as error:
+        LOGGER.warning('Could not load %s (%s)', label, type(error).__name__)
+        message = 'Check the local MySQL settings and the terminal output. See the README for debugging.'
+
+    st.error(f'Could not load {label}. {message}')
+    st.stop()
 
 
 def reset_filters():
@@ -34,7 +61,7 @@ def reset_filters():
 
 
 def filters():
-    bounds = query(DATE_RANGE).iloc[0]
+    bounds = query(DATE_RANGE, label='the booking date range').iloc[0]
     if pd.isna(bounds.first_date) or pd.isna(bounds.last_date):
         st.info('No bookings exist in the warehouse.')
         st.stop()
@@ -48,8 +75,9 @@ def filters():
         filter_label = f'More filters ({filter_count})' if filter_count else 'More filters'
         dimensions = {}
         with st.expander(filter_label):
-            for name, (table, column) in FILTER_OPTIONS.items():
-                options = query(f'SELECT DISTINCT {column} AS value FROM {table} ORDER BY value')['value'].tolist()
+            for name in FILTER_OPTIONS:
+                option_rows = query(*filter_options_query(name), label=f'{name.lower()} filter options')
+                options = option_rows['value'].tolist()
                 dimensions[name] = st.selectbox(name, [None] + options, format_func=lambda value: 'All' if value is None else str(value), key='filter_' + name)
         st.button('Reset filters', icon=':material/filter_alt_off:', on_click=reset_filters)
         if st.button('Refresh data', icon=':material/refresh:'):
@@ -147,11 +175,12 @@ def figure(data, title, kind='bar', unit='Count'):
 
 
 def group(fact, category, measure, selected):
-    return query(*group_query(fact, category, measure, selected))
+    return query(*group_query(fact, category, measure, selected), label=f'{measure} by {category.lower()}')
 
 
 def monthly(fact, measure, selected, arrival=False):
-    return query(*monthly_query(fact, measure, selected, arrival))
+    date_role = 'scheduled arrival month' if arrival else 'booking month'
+    return query(*monthly_query(fact, measure, selected, arrival), label=f'{measure} by {date_role}')
 
 
 def chart_pair(left, right, *, widths=(1, 1)):
@@ -172,10 +201,21 @@ def download_table(frame, name, title, category_label='Category', value_label='C
 
 
 def show_overview():
-    selected = page_header('Performance overview', 'Bookings, recorded stays, and reported revenue across your hotel portfolio.')
-    b = query(*kpi_query('booking', selected)).iloc[0]
-    s = query(*kpi_query('stay', selected)).iloc[0]
-    kpis([('Total bookings', number(b.bookings), 'All booking statuses'), ('Recorded stays', number(s.stays), 'Recorded check-ins'), ('Reported revenue', number(b.revenue), 'Currency unspecified'), ('Cancellation rate', percent(b.canceled,b.bookings), 'Canceled / all bookings'), ('Recorded guests', number(s.guests), 'Guest counts, not unique people'), ('Avg. scheduled stay', number(ratio(s.nights,s.stays),2), 'Nights per recorded stay')])
+    selected = page_header(
+        'Performance overview',
+        'Bookings, recorded stays, and reported revenue across your hotel portfolio.',
+    )
+    bookings = query(*kpi_query('booking', selected), label='booking KPIs').iloc[0]
+    stays = query(*kpi_query('stay', selected), label='stay KPIs').iloc[0]
+    average_nights = ratio(stays.nights, stays.stays)
+    kpis([
+        ('Total bookings', number(bookings.bookings), 'All booking statuses'),
+        ('Recorded stays', number(stays.stays), 'Recorded check-ins'),
+        ('Reported revenue', number(bookings.revenue), 'Currency unspecified'),
+        ('Cancellation rate', percent(bookings.canceled, bookings.bookings), 'Canceled / all bookings'),
+        ('Recorded guests', number(stays.guests), 'Guest counts, not unique people'),
+        ('Avg. scheduled stay', number(average_nights, 2), 'Nights per recorded stay'),
+    ])
     chart_pair(
         (monthly('booking', 'bookings', selected), 'Booking trends', 'line', 'Bookings'),
         (group('booking', 'Status', 'bookings', selected), 'Booking outcomes', 'donut', 'Bookings'),
@@ -186,51 +226,112 @@ def show_overview():
         (group('booking', 'Channel', 'bookings', selected), 'Bookings by channel', 'bar', 'Bookings'),
         widths=(2, 1),
     )
-    hotels = group('booking','Property','bookings',selected).rename(columns={'value':'Bookings'})
-    revenue = group('booking','Property','revenue',selected).rename(columns={'value':'Reported revenue'})
-    stays = group('stay','Property','stays',selected).rename(columns={'value':'Recorded stays'})
-    summary = hotels.merge(revenue,on=['hotel','city'],how='left').merge(stays,on=['hotel','city'],how='left').fillna({'Recorded stays':0})
+
+    # Combine property totals after each measure has been grouped at the same grain.
+    property_columns = ['hotel', 'city']
+    bookings_by_property = group('booking', 'Property', 'bookings', selected).rename(columns={'value': 'Bookings'})
+    revenue_by_property = group('booking', 'Property', 'revenue', selected).rename(columns={'value': 'Reported revenue'})
+    stays_by_property = group('stay', 'Property', 'stays', selected).rename(columns={'value': 'Recorded stays'})
+    summary = bookings_by_property.merge(revenue_by_property, on=property_columns, how='left')
+    summary = summary.merge(stays_by_property, on=property_columns, how='left')
+    summary = summary.fillna({'Recorded stays': 0})
     download_table(summary, 'hotel_performance', 'Hotel performance')
 
 
 def show_booking():
     selected = page_header('Booking analytics', 'Track reservation demand, outcomes, and channel performance.')
-    b = query(*kpi_query('booking',selected)).iloc[0]
-    kpis([('Total bookings',number(b.bookings),'All statuses'),('Check-in rate',percent(b.check_in,b.bookings),'Check-in / all bookings'),('Cancellation rate',percent(b.canceled,b.bookings),'Canceled / all bookings'),('No-show rate',percent(b.no_show,b.bookings),'No-show / all bookings'),('Average lead time',number(b.lead_time,2),'Days before scheduled arrival')])
+    bookings = query(*kpi_query('booking', selected), label='booking KPIs').iloc[0]
+
+    # All three outcome rates use the same total-booking denominator.
+    total = bookings.bookings
+    kpis([
+        ('Total bookings', number(total), 'All statuses'),
+        ('Check-in rate', percent(bookings.check_in, total), 'Check-in / all bookings'),
+        ('Cancellation rate', percent(bookings.canceled, total), 'Canceled / all bookings'),
+        ('No-show rate', percent(bookings.no_show, total), 'No-show / all bookings'),
+        ('Average lead time', number(bookings.lead_time, 2), 'Days before scheduled arrival'),
+    ])
     chart_pair(
         (monthly('booking', 'bookings', selected), 'Monthly booking volume', 'line', 'Bookings'),
         (group('booking', 'Status', 'bookings', selected), 'Booking outcomes', 'donut', 'Bookings'),
         widths=(2, 1),
     )
-    chart_pair((group('booking','Channel','bookings',selected),'Bookings by channel','bar','Bookings'),(group('booking','Channel','cancellation_rate',selected),'Cancellation rate by channel','bar','Percent'))
-    chart_pair((group('booking','Hotel type','bookings',selected),'Bookings by hotel type','bar','Bookings'),(group('booking','City','bookings',selected),'Bookings by city','bar','Bookings'))
-    chart_pair((group('booking','Customer type','bookings',selected),'Customer segments','bar','Bookings'),(group('booking','Payment','bookings',selected),'Payment methods','bar','Bookings'))
+    chart_pair(
+        (group('booking', 'Channel', 'bookings', selected), 'Bookings by channel', 'bar', 'Bookings'),
+        (group('booking', 'Channel', 'cancellation_rate', selected), 'Cancellation rate by channel', 'bar', 'Percent'),
+    )
+    chart_pair(
+        (group('booking', 'Hotel type', 'bookings', selected), 'Bookings by hotel type', 'bar', 'Bookings'),
+        (group('booking', 'City', 'bookings', selected), 'Bookings by city', 'bar', 'Bookings'),
+    )
+    chart_pair(
+        (group('booking', 'Customer type', 'bookings', selected), 'Customer segments', 'bar', 'Bookings'),
+        (group('booking', 'Payment', 'bookings', selected), 'Payment methods', 'bar', 'Bookings'),
+    )
     figure(group('booking', 'Lead time', 'bookings', selected), 'Lead time distribution', 'distribution', 'Bookings')
-    download_table(group('booking','Status','bookings',selected), 'booking_status', 'Booking status detail', 'Status')
+    status_counts = group('booking', 'Status', 'bookings', selected)
+    download_table(status_counts, 'booking_status', 'Booking status detail', 'Status')
 
 
 def show_stay():
     selected = page_header('Stay analytics', 'Explore recorded check-ins, guest counts, and scheduled room nights.')
-    s = query(*kpi_query('stay',selected)).iloc[0]
-    kpis([('Recorded stays',number(s.stays),'Check-in records'),('Recorded guests',number(s.guests),'Not unique people'),('Avg. scheduled stay',number(ratio(s.nights,s.stays),2),'Nights per recorded stay'),('Booked rooms',number(s.rooms),'Room reservations'),('Scheduled room nights',number(s.room_nights),'Rooms × scheduled nights'),('Scheduled weekend nights',number(s.weekend_nights),'Sum of source weekend nights')])
+    stays = query(*kpi_query('stay', selected), label='stay KPIs').iloc[0]
+    average_nights = ratio(stays.nights, stays.stays)
+    kpis([
+        ('Recorded stays', number(stays.stays), 'Check-in records'),
+        ('Recorded guests', number(stays.guests), 'Not unique people'),
+        ('Avg. scheduled stay', number(average_nights, 2), 'Nights per recorded stay'),
+        ('Booked rooms', number(stays.rooms), 'Room reservations'),
+        ('Scheduled room nights', number(stays.room_nights), 'Rooms x scheduled nights'),
+        ('Scheduled weekend nights', number(stays.weekend_nights), 'Sum of source weekend nights'),
+    ])
     chart_pair(
         (monthly('stay', 'stays', selected, arrival=True), 'Recorded stays by scheduled arrival', 'line', 'Recorded stays'),
         (group('stay', 'Room type', 'stays', selected), 'Stays by room type', 'bar', 'Recorded stays'),
         widths=(2, 1),
     )
-    guest_data = pd.DataFrame({'category':['Adults','Children'],'value':[s.adults,s.children]}) if s.stays else pd.DataFrame(columns=['category','value'])
-    chart_pair((guest_data,'Recorded guest composition','bar','Guests'),(group('stay','Meal plan','stays',selected),'Meal plans','bar','Recorded stays'))
-    chart_pair((group('stay','Scheduled nights','stays',selected),'Scheduled stay duration','distribution','Recorded stays'),(group('stay','Weekend nights','stays',selected),'Weekend nights distribution','distribution','Recorded stays'))
+    guest_data = pd.DataFrame(columns=['category', 'value'])
+    if stays.stays:
+        guest_data = pd.DataFrame({
+            'category': ['Adults', 'Children'],
+            'value': [stays.adults, stays.children],
+        })
+    chart_pair(
+        (guest_data, 'Recorded guest composition', 'bar', 'Guests'),
+        (group('stay', 'Meal plan', 'stays', selected), 'Meal plans', 'bar', 'Recorded stays'),
+    )
+    chart_pair(
+        (group('stay', 'Scheduled nights', 'stays', selected), 'Scheduled stay duration', 'distribution', 'Recorded stays'),
+        (group('stay', 'Weekend nights', 'stays', selected), 'Weekend nights distribution', 'distribution', 'Recorded stays'),
+    )
     figure(group('stay', 'City', 'stays', selected), 'Stays by city', 'bar', 'Recorded stays')
-    download_table(group('stay','Room type','stays',selected), 'stay_room_type', 'Stay detail by room type', 'Room type')
+    room_type_counts = group('stay', 'Room type', 'stays', selected)
+    download_table(room_type_counts, 'stay_room_type', 'Stay detail by room type', 'Room type')
 
 
 def show_revenue():
     selected = page_header('Revenue analytics', 'Source-reported amounts with currency and collection status unspecified.')
-    b = query(*kpi_query('booking',selected)).iloc[0]
-    kpis([('Reported revenue',number(b.revenue),'All statuses'),('Check-in associated revenue',number(b.check_in_revenue),'Check-in status only'),('Avg. revenue per booking',number(ratio(b.revenue,b.bookings),2),'Reported amount / bookings'),('Avg. revenue per check-in',number(ratio(b.check_in_revenue,b.check_in),2),'Check-in amount / check-ins')])
-    figure(monthly('booking','revenue',selected),'Reported revenue by booking month','line','Reported amount')
-    chart_pair((group('booking','Hotel type','revenue',selected),'Reported revenue by hotel type','bar','Reported amount'),(group('booking','City','revenue',selected),'Reported revenue by city','bar','Reported amount'))
-    chart_pair((group('booking','Room type','revenue',selected),'Reported revenue by room type','bar','Reported amount'),(group('booking','Channel','revenue',selected),'Reported revenue by channel','bar','Reported amount'))
-    chart_pair((group('booking','Status','revenue',selected),'Reported revenue by booking status','bar','Reported amount'),(group('booking','Property','revenue',selected),'Top 10 hotel properties','bar','Reported amount'))
-    download_table(group('booking','Property','revenue',selected), 'property_revenue', 'Property revenue ranking', value_label='Reported revenue')
+    bookings = query(*kpi_query('booking', selected), label='revenue KPIs').iloc[0]
+    average_per_booking = ratio(bookings.revenue, bookings.bookings)
+    average_per_check_in = ratio(bookings.check_in_revenue, bookings.check_in)
+    kpis([
+        ('Reported revenue', number(bookings.revenue), 'All statuses'),
+        ('Check-in associated revenue', number(bookings.check_in_revenue), 'Check-in status only'),
+        ('Avg. revenue per booking', number(average_per_booking, 2), 'Reported amount / bookings'),
+        ('Avg. revenue per check-in', number(average_per_check_in, 2), 'Check-in amount / check-ins'),
+    ])
+    figure(monthly('booking', 'revenue', selected), 'Reported revenue by booking month', 'line', 'Reported amount')
+    chart_pair(
+        (group('booking', 'Hotel type', 'revenue', selected), 'Reported revenue by hotel type', 'bar', 'Reported amount'),
+        (group('booking', 'City', 'revenue', selected), 'Reported revenue by city', 'bar', 'Reported amount'),
+    )
+    chart_pair(
+        (group('booking', 'Room type', 'revenue', selected), 'Reported revenue by room type', 'bar', 'Reported amount'),
+        (group('booking', 'Channel', 'revenue', selected), 'Reported revenue by channel', 'bar', 'Reported amount'),
+    )
+    property_revenue = group('booking', 'Property', 'revenue', selected)
+    chart_pair(
+        (group('booking', 'Status', 'revenue', selected), 'Reported revenue by booking status', 'bar', 'Reported amount'),
+        (property_revenue, 'Top 10 hotel properties', 'bar', 'Reported amount'),
+    )
+    download_table(property_revenue, 'property_revenue', 'Property revenue ranking', value_label='Reported revenue')
