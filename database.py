@@ -1,4 +1,4 @@
-"""Connect to MySQL and return query results as Pandas DataFrames."""
+# Connect to MySQL and return query results as Pandas DataFrames.
 from collections.abc import Mapping
 from contextlib import closing
 import os
@@ -10,11 +10,12 @@ import streamlit as st
 
 
 class WarehouseConfigurationError(ValueError):
-    """A local setting needs to be corrected before connecting to MySQL."""
+    # A local setting needs to be corrected before connecting to MySQL.
+    pass
 
 
 def connection_settings():
-    """Read local credentials and apply any HOTEL_DB environment overrides."""
+    # Read local credentials and apply any HOTEL_DB environment overrides.
     try:
         settings = st.secrets.get('mysql', {})
     except (FileNotFoundError, st.errors.StreamlitSecretNotFoundError):
@@ -49,7 +50,7 @@ def connection_settings():
 
 @st.cache_data(ttl=300, show_spinner=False)
 def run_query(sql, params=()):
-    """Execute a SELECT, returning a DataFrame with the SQL result columns."""
+    # Execute a SELECT, returning a DataFrame with the SQL result columns.
     with closing(mysql.connector.connect(**connection_settings())) as connection:
         with closing(connection.cursor()) as cursor:
             cursor.execute(sql, params)

@@ -1,4 +1,4 @@
-"""Build the project defense reviewer with ReportLab."""
+# Build the project defense reviewer with ReportLab.
 from pathlib import Path
 import argparse
 import csv
@@ -636,7 +636,7 @@ add("GitHub Docs, " + link("Cloning a repository", "https://docs.github.com/en/r
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="Build the project defense reviewer with ReportLab.")
     parser.add_argument("--output", type=Path, default=HERE / "Hotel_Data_Warehouse_Reviewer.pdf")
     output = parser.parse_args().output
     doc = SimpleDocTemplate(

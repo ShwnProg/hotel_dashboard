@@ -1,8 +1,7 @@
-"""Build the read-only SQL used by the dashboard.
-
-Each query function returns (sql, params). MySQL Connector binds the values in
-params to the %s placeholders. Table and column names come from this module.
-"""
+# Build the read-only SQL used by the dashboard.
+#
+# Each query function returns (sql, params). MySQL Connector binds the values in
+# params to the %s placeholders. Table and column names come from this module.
 
 # Both facts use the same booking cohort and shared dimensions.
 COMMON_JOINS = """\
@@ -94,7 +93,7 @@ DURATION_CATEGORIES = {'Lead time', 'Scheduled nights', 'Weekend nights'}
 
 
 def filter_options_query(name):
-    """List the values available in one sidebar filter."""
+    # List the values available in one sidebar filter.
     table, column = FILTER_OPTIONS[name]
     sql = f"""\
 SELECT DISTINCT {column} AS value
@@ -104,7 +103,7 @@ ORDER BY value"""
 
 
 def where_clause(filters):
-    """Build the common booking-date filter, then add selected dimensions."""
+    # Build the common booking-date filter, then add selected dimensions.
     conditions = ['f.booking_date_key BETWEEN %s AND %s']
     values = [filters['start'], filters['end']]
 
@@ -119,14 +118,14 @@ def where_clause(filters):
 
 
 def kpi_query(fact, filters):
-    """Return one aggregate row for the KPI cards."""
+    # Return one aggregate row for the KPI cards.
     where, params = where_clause(filters)
     sql = f'{KPI_SELECTS[fact]}\n{FACT_SOURCES[fact]}\n{where}'
     return sql, params
 
 
 def group_query(fact, category, measure, filters):
-    """Return one row per category. A property is identified by name and city."""
+    # Return one row per category. A property is identified by name and city.
     where, params = where_clause(filters)
     source = FACT_SOURCES[fact]
     expression = MEASURES[measure]
@@ -152,7 +151,7 @@ ORDER BY {order}"""
 
 
 def monthly_query(fact, measure, filters, arrival=False):
-    """Group the selected bookings by booking month or scheduled arrival month."""
+    # Group the selected bookings by booking month or scheduled arrival month.
     source = FACT_SOURCES[fact]
     date_alias = 'd'
     if arrival:

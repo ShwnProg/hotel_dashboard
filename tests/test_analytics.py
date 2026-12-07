@@ -1,6 +1,5 @@
-"""Execute application SQL against an offline copy of the original INSERT data.
-Run: python -m unittest discover -s tests -v
-"""
+# Execute application SQL against an offline copy of the original INSERT data.
+# Run: python -m unittest discover -s tests -v
 import unittest
 import pandas as pd
 from snapshot_audit import build_snapshot, audit

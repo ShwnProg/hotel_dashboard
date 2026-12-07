@@ -1,9 +1,9 @@
-"""Simple calculations and display formatting; no Streamlit dependency."""
+# Simple calculations and display formatting; no Streamlit dependency.
 import pandas as pd
 
 
 def ratio(numerator, denominator, multiplier=1):
-    """Return None when a rate or average has no valid denominator."""
+    # Return None when a rate or average has no valid denominator.
     if not denominator:
         return None
     return float(numerator) / float(denominator) * multiplier

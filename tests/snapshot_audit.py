@@ -1,6 +1,5 @@
-"""Offline audit: load only original INSERT values into temporary SQLite memory.
-SQLite is a test harness, NOT the production dashboard database.
-"""
+# Offline audit: load only original INSERT values into temporary SQLite memory.
+# SQLite is a test harness, NOT the production dashboard database.
 from pathlib import Path
 import re
 import sqlite3

@@ -1,4 +1,4 @@
-"""Shared Streamlit interface and four analytical page functions."""
+# Shared Streamlit interface and four analytical page functions.
 from datetime import datetime
 from html import escape
 import logging
@@ -34,7 +34,7 @@ MYSQL_ERROR_HINTS = {
 
 
 def query(sql, params=(), *, label='warehouse data'):
-    """Run one dashboard query and report its purpose when it fails."""
+    # Run one dashboard query and report its purpose when it fails.
     try:
         return run_query(sql, params)
     except WarehouseConfigurationError as error:
