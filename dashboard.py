@@ -94,11 +94,16 @@ def page_header(title, description):
     start = datetime.strptime(str(selected['start']), '%Y%m%d')
     end = datetime.strptime(str(selected['end']), '%Y%m%d')
     st.html(f'''
-        <header class="dashboard-header">
-            <div><h1>{escape(title)}</h1><p>{escape(description)}</p></div>
+        <header class="dashboard-topbar">
+            <div class="dashboard-topbar__heading">
+                <h1>{escape(title)}</h1>
+                <p>{escape(description)}</p>
+            </div>
             <div class="dashboard-period">
-                <span>Booking period</span>
-                {start:%b %d, %Y} &ndash; {end:%b %d, %Y}
+                <span class="dashboard-period__label">Booking period</span>
+                <time datetime="{start:%Y-%m-%d}">{start:%b %d, %Y}</time>
+                &ndash;
+                <time datetime="{end:%Y-%m-%d}">{end:%b %d, %Y}</time>
             </div>
         </header>
     ''')
