@@ -2,9 +2,16 @@
 # Run: python -m unittest discover -s tests -v
 import unittest
 import pandas as pd
-from snapshot_audit import build_snapshot, audit
-from queries import kpi_query, group_query, monthly_query, where_clause, FILTER_OPTIONS
-from analytics import ratio, percent, month_labels
+from snapshot_audit import ROOT, build_snapshot, audit
+from queries import (
+    FILTER_OPTIONS, booking_outcomes_query, group_query, kpi_query, monthly_query,
+    property_performance_queries, revenue_by_stay_length_query, revenue_performance_query,
+    stay_relationship_query, where_clause,
+)
+from analytics import (
+    booking_outcome_shares, meal_plan_shares, month_labels,
+    percent, property_summary, rates, ratio,
+)
 
 
 class AnalyticsTests(unittest.TestCase):
@@ -12,6 +19,8 @@ class AnalyticsTests(unittest.TestCase):
     def setUpClass(cls):
         cls.db = build_snapshot()
         cls.filters = {'start':20240101,'end':20241230}
+        cls.raw = pd.read_csv(ROOT / 'source' / 'raw_booking.csv')
+        cls.raw['Booking_Date'] = pd.to_datetime(cls.raw['Booking_Date'], format='%m/%d/%Y')
 
     @classmethod
     def tearDownClass(cls):
@@ -82,6 +91,110 @@ class AnalyticsTests(unittest.TestCase):
         self.assertTrue(result['stay_id_match'])
         self.assertTrue(result['stage_booking_id_match'])
         self.assertEqual(result['fact_duplicate_ids'],0)
+
+    def test_lead_time_groups_and_outcomes(self):
+        result = self.run_sql(booking_outcomes_query('Lead time', self.filters)).set_index('category')
+        bands = pd.cut(self.raw['Lead_Time'], [-1, 7, 30, 60, float('inf')], labels=[1, 2, 3, 4])
+        expected = pd.crosstab(bands, self.raw['Booking_Status'])
+        for band in expected.index:
+            counts = expected.loc[band]
+            self.assertEqual(result.loc[band, 'bookings'], counts.sum())
+            self.assertEqual(result.loc[band, 'canceled'], counts['Canceled'])
+            self.assertAlmostEqual(
+                rates(result['canceled'], result['bookings']).loc[band],
+                100 * counts['Canceled'] / counts.sum(),
+            )
+
+    def test_filtered_month_channel_and_customer_outcomes(self):
+        filters = {**self.filters, 'City': 'Goa', 'start': 20240401, 'end': 20240930}
+        raw = self.raw[self.raw['City'].eq('Goa') & self.raw['Booking_Date'].between('2024-04-01', '2024-09-30')]
+        expected_months = raw.groupby(raw['Booking_Date'].dt.month)['Booking_Status'].value_counts().unstack(fill_value=0)
+        months = self.run_sql(booking_outcomes_query('Month', filters)).set_index('month')
+        for month, row in expected_months.iterrows():
+            self.assertEqual(list(months.loc[month, ['bookings', 'check_in', 'canceled']]),
+                             [row.sum(), row['Check-In'], row['Canceled']])
+        for group, raw_column in [('Channel', 'Booking_Channel'), ('Customer type', 'Customer_Type')]:
+            with self.subTest(group=group):
+                result = booking_outcome_shares(self.run_sql(booking_outcomes_query(group, filters)))
+                for category, shares in result.groupby('category'):
+                    self.assertAlmostEqual(shares['share'].sum(), 100)
+                    counts = raw.loc[raw[raw_column].eq(category), 'Booking_Status'].value_counts()
+                    for row in shares.itertuples():
+                        self.assertEqual(row.outcome_count, counts.get(row.status, 0))
+                        self.assertAlmostEqual(row.share, 100 * counts.get(row.status, 0) / counts.sum())
+
+    def test_stay_relationships(self):
+        selected = {**self.filters, 'Hotel type': 'City Hotel'}
+        stays = self.raw[self.raw['Booking_Status'].eq('Check-In') & self.raw['Hotel_Type'].eq('City Hotel')]
+        guest_counts = self.run_sql(stay_relationship_query('Guest count', selected)).set_index('guests')
+        expected = stays.groupby('Total_Guests')['Nights_Stayed'].agg(['size', 'mean'])
+        self.assertEqual(guest_counts['stays'].to_dict(), expected['size'].to_dict())
+        for guests, average in expected['mean'].items():
+            self.assertAlmostEqual(guest_counts.loc[guests, 'avg_nights'], average)
+        room_types = self.run_sql(stay_relationship_query('Room type', selected)).set_index('category')
+        for category, group in stays.groupby('Room_Type'):
+            self.assertEqual(room_types.loc[category, 'stays'], len(group))
+            self.assertAlmostEqual(room_types.loc[category, 'avg_nights'], group['Nights_Stayed'].mean())
+            self.assertAlmostEqual(room_types.loc[category, 'avg_guests'], group['Total_Guests'].mean())
+        customer_types = self.run_sql(stay_relationship_query('Customer type', selected)).set_index('category')
+        meal_plans = meal_plan_shares(self.run_sql(stay_relationship_query('Meal plan', selected)))
+        for category, group in stays.groupby('Customer_Type'):
+            self.assertAlmostEqual(customer_types.loc[category, 'avg_nights'], group['Nights_Stayed'].mean())
+            expected_shares = group['Meal_Plan'].value_counts(normalize=True) * 100
+            actual = meal_plans[meal_plans['category'].eq(category)].set_index('meal_plan')
+            self.assertEqual(set(actual.index), set(expected_shares.index))
+            for plan, expected in expected_shares.items():
+                self.assertAlmostEqual(actual.loc[plan, 'share'], expected)
+
+    def test_revenue_calculations_by_room_channel_and_property(self):
+        selected = {**self.filters, 'Customer type': 'Transient'}
+        raw = self.raw[self.raw['Customer_Type'].eq('Transient')]
+        for group, raw_column in [('Room type', 'Room_Type'), ('Channel', 'Booking_Channel')]:
+            result = self.run_sql(revenue_performance_query(group, selected)).set_index('category')
+            for category, bookings in raw.groupby(raw_column):
+                check_ins = bookings[bookings['Booking_Status'].eq('Check-In')]
+                row = result.loc[category]
+                self.assertEqual(row['revenue'], bookings['Revenue'].sum())
+                self.assertEqual(row['check_in_revenue'], check_ins['Revenue'].sum())
+                self.assertAlmostEqual(row['avg_revenue'], bookings['Revenue'].mean())
+                self.assertAlmostEqual(row['avg_check_in_revenue'], check_ins['Revenue'].mean())
+        booking_sql, stay_sql = property_performance_queries(selected)
+        summary = property_summary(self.run_sql(booking_sql), self.run_sql(stay_sql))
+        self.assertTrue(summary['hotel_key'].is_unique)
+        self.assertEqual(summary['revenue'].sum(), raw['Revenue'].sum())
+        self.assertEqual(summary['stays'].sum(), raw['Booking_Status'].eq('Check-In').sum())
+        for row in summary.itertuples():
+            group = raw[raw['Hotel_Name'].eq(row.hotel) & raw['City'].eq(row.city)]
+            self.assertEqual(row.bookings, len(group))
+            self.assertEqual(row.stays, group['Booking_Status'].eq('Check-In').sum())
+            self.assertAlmostEqual(row.cancellation_rate, 100 * group['Booking_Status'].eq('Canceled').mean())
+            self.assertAlmostEqual(row.check_in_rate, 100 * group['Booking_Status'].eq('Check-In').mean())
+            self.assertAlmostEqual(row.avg_revenue, group['Revenue'].mean())
+
+    def test_revenue_by_stay_length_against_source(self):
+        check_ins = self.raw[self.raw['Booking_Status'].eq('Check-In')]
+        for filters, raw in [
+            (self.filters, check_ins),
+            ({**self.filters, 'City': 'Goa'}, check_ins[check_ins['City'].eq('Goa')]),
+        ]:
+            with self.subTest(filters=filters):
+                result = self.run_sql(revenue_by_stay_length_query(filters)).set_index('stay_length')
+                bands = pd.cut(raw['Nights_Stayed'], [-1, 1, 3, 7, float('inf')], labels=[1, 2, 3, 4])
+                expected = raw.groupby(bands, observed=True)['Revenue'].agg(['count', 'sum', 'mean'])
+                self.assertEqual(result.index.tolist(), expected.index.tolist())
+                self.assertEqual(result['check_ins'].tolist(), expected['count'].tolist())
+                self.assertEqual(result['revenue'].tolist(), expected['sum'].tolist())
+                for band, average in expected['mean'].items():
+                    self.assertAlmostEqual(result.loc[band, 'avg_revenue'], average)
+
+    def test_relationship_empty_results(self):
+        self.assertTrue(pd.isna(rates(pd.Series([0]), pd.Series([0])).iloc[0]))
+        no_data = {**self.filters, 'City': 'Unavailable city'}
+        self.assertTrue(self.run_sql(revenue_by_stay_length_query(no_data)).empty)
+        self.assertTrue(booking_outcome_shares(self.run_sql(booking_outcomes_query('Channel', no_data))).empty)
+        self.assertTrue(meal_plan_shares(self.run_sql(stay_relationship_query('Meal plan', no_data))).empty)
+        booking_sql, stay_sql = property_performance_queries(no_data)
+        self.assertTrue(property_summary(self.run_sql(booking_sql), self.run_sql(stay_sql)).empty)
 
 if __name__=='__main__':
     unittest.main()
