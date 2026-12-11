@@ -3,6 +3,7 @@ from datetime import datetime
 from html import escape
 import logging
 import re
+from textwrap import wrap
 
 import pandas as pd
 import plotly.express as px
@@ -24,6 +25,7 @@ BLUE = '#305BD6'
 INK = '#15233D'
 MUTED = '#53637C'
 GRID = '#E7EDF5'
+CHART_HEIGHT = 300
 STATUS_COLORS = {'Check-In': BLUE, 'Canceled': '#E17B63', 'No-Show': '#D9A13C'}
 MEAL_COLORS = {
     'Breakfast Included': BLUE, 'Full Board': '#538D84',
@@ -138,22 +140,36 @@ def chart_card(title):
     return st.container(border=True, key=f'chart-card-{key}')
 
 
-def display_chart(fig, height=285, *, donut=False, zoom=False):
+def display_chart(fig, height=CHART_HEIGHT, *, donut=False, zoom=False):
+    # Keep legends clear of axis labels and reserve space for wrapped entries.
+    has_legend = donut or len(fig.data) > 1
     fig.update_layout(
-        height=height, margin=dict(l=8, r=14, t=12, b=10),
+        height=height, margin=dict(l=8, r=16, t=12, b=54 if has_legend else 16),
         paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-        font=dict(family='Arial, sans-serif', color=MUTED, size=12),
+        font=dict(family='Arial, sans-serif', color=MUTED, size=13),
         hoverlabel=dict(bgcolor=INK, font_color='white', bordercolor=INK),
-        legend=dict(orientation='h', x=.5, xanchor='center', y=-.12, yanchor='top'),
+        legend=dict(orientation='h', x=.5, xanchor='center', y=0, yanchor='bottom', yref='container'),
         legend_title_text='', bargap=.37,
     )
     if not donut:
         fig.update_xaxes(automargin=True, gridcolor=GRID, zeroline=False, title_standoff=10)
         fig.update_yaxes(automargin=True, gridcolor=GRID, zeroline=False, title_standoff=10)
     st.plotly_chart(
-        fig, theme=None,
+        fig, theme=None, width='stretch',
         config={'displayModeBar': zoom, 'displaylogo': False,
                 'modeBarButtonsToRemove': ['lasso2d', 'select2d', 'toImage']},
+    )
+
+
+def bar_chart_height(categories):
+    return max(CHART_HEIGHT, 28 * categories + 96)
+
+
+def wrap_category_ticks(fig, categories):
+    labels = categories.drop_duplicates().tolist()
+    fig.update_yaxes(
+        tickmode='array', tickvals=labels,
+        ticktext=['<br>'.join(wrap(str(label), width=19, break_long_words=False)) for label in labels],
     )
 
 
@@ -181,7 +197,7 @@ def figure(data, title, kind='bar', unit='Count'):
                 fill='tozeroy', fillcolor='rgba(48,91,214,.09)',
                 hovertemplate=f'%{{x|%B %Y}}<br>{unit}: %{{y:{value_format}}}<extra></extra>',
             )
-            fig.update_xaxes(tickformat='%b %y', nticks=7)
+            fig.update_xaxes(tickformat='%b %y', nticks=6)
             fig.update_yaxes(rangemode='tozero')
         elif kind == 'donut':
             fig = px.pie(data, names='category', values='value', hole=.70, color='category', color_discrete_map=STATUS_COLORS)
@@ -199,7 +215,8 @@ def figure(data, title, kind='bar', unit='Count'):
             fig.update_traces(hovertemplate=f'%{{y}}<br>{unit}: %{{x:{value_format}}}{suffix}<extra></extra>')
             fig.update_xaxes(showgrid=True, ticksuffix=suffix)
             fig.update_yaxes(autorange='reversed', showgrid=False)
-        height = max(285, len(data) * 35 + 55) if kind == 'bar' else 285
+            wrap_category_ticks(fig, data['category'])
+        height = bar_chart_height(len(data)) if kind == 'bar' else CHART_HEIGHT
         display_chart(fig, height, donut=kind == 'donut')
 
 
@@ -228,9 +245,10 @@ def download_table(frame, name, title, category_label='Category', value_label='C
     with st.container(key='detail-card', border=True):
         st.markdown('## ' + title)
         st.dataframe(
-            frame, hide_index=True,
+            frame, hide_index=True, width='stretch',
             column_config={
-                'hotel': 'Hotel', 'city': 'City', 'category': category_label, 'value': value_label,
+                'hotel': st.column_config.TextColumn('Hotel', width='medium'),
+                'city': 'City', 'category': category_label, 'value': value_label,
                 **(columns or {}),
             },
         )
@@ -256,7 +274,7 @@ def monthly_outcomes(data, selected):
                 hovertemplate='%{y:,.0f}',
             )
         fig.update_layout(hovermode='x unified', yaxis_title='Bookings')
-        fig.update_xaxes(tickformat='%b %y', nticks=7, hoverformat='%B %Y')
+        fig.update_xaxes(tickformat='%b %y', nticks=6, hoverformat='%B %Y')
         fig.update_yaxes(rangemode='tozero')
         display_chart(fig)
 
@@ -293,10 +311,11 @@ def stacked_chart(data, series, colors, custom_data, hover, *, volume=False):
         category_orders={'category': data['category'].unique().tolist(), series: list(colors)},
     )
     fig.update_yaxes(autorange='reversed')
+    wrap_category_ticks(fig, data['category'])
     if not volume:
         fig.update_xaxes(range=[0, 100], ticksuffix='%')
     fig.update_traces(hovertemplate=hover)
-    display_chart(fig, height=max(285, data['category'].nunique() * 30 + 140))
+    display_chart(fig, height=bar_chart_height(data['category'].nunique()))
 
 
 def booking_mix(data, title, *, volume=False):
@@ -358,9 +377,10 @@ def metric_chart(data, title, key, metrics, context=()):
             hover += f'<br>{detail}: %{{customdata[{index}]:,.0f}}'
         fig.update_traces(hovertemplate=hover + '<extra></extra>')
         fig.update_yaxes(autorange='reversed')
+        wrap_category_ticks(fig, data['category'])
         if suffix == '%':
             fig.update_xaxes(range=[0, 100], ticksuffix='%')
-        display_chart(fig, height=max(285, len(data) * 35 + 55))
+        display_chart(fig, height=bar_chart_height(len(data)))
         if unavailable:
             st.caption('Unavailable for ' + ', '.join(unavailable))
 
@@ -377,7 +397,7 @@ def guest_duration_chart(data):
             stays=lambda rows: rows['stays'].astype(int),
         )
         data['annotation'] = [
-            f'{average:.2f} · {count:,} {"stay" if count == 1 else "stays"}'
+            f'{average:.2f}<br>{count:,} {"stay" if count == 1 else "stays"}'
             for average, count in zip(data['avg_nights'], data['stays'])
         ]
         fig = px.bar(
@@ -392,7 +412,7 @@ def guest_duration_chart(data):
         ))
         fig.update_xaxes(range=[0, max(1, data['avg_nights'].max() * 1.75)])
         fig.update_yaxes(type='category', autorange='reversed')
-        display_chart(fig, height=max(285, len(data) * 32 + 70))
+        display_chart(fig, height=bar_chart_height(len(data)))
 
 
 def revenue_by_stay_length_chart(data):
@@ -466,7 +486,7 @@ def show_overview():
         ('Recorded guests', number(stays.guests), 'Guest counts, not unique people'),
         ('Avg. scheduled stay', number(average_nights, 2), 'Nights per recorded stay'),
     ])
-    left, right = chart_columns('monthly-booking-outcomes', (2, 1))
+    left, right = chart_columns('monthly-booking-outcomes', (3, 2))
     with left:
         monthly_outcomes(query(*booking_outcomes_query('Month', selected), label='monthly booking outcomes'), selected)
     with right:
@@ -511,7 +531,7 @@ def show_booking():
     chart_pair(
         (monthly('booking', 'bookings', selected), 'Monthly booking volume', 'line', 'Bookings'),
         (status_counts, 'Booking outcomes', 'donut', 'Bookings'),
-        widths=(2, 1),
+        widths=(3, 2),
     )
     left, right = chart_columns('cancellations-and-customer-outcomes')
     with left:
@@ -521,23 +541,20 @@ def show_booking():
             query(*booking_outcomes_query('Customer type', selected), label='customer type outcomes'),
             'Booking outcomes by customer type',
         )
-    left, right = chart_columns('channel-and-payment-method')
-    with left:
-        channels = query(*booking_outcomes_query('Channel', selected), label='channel outcomes')
-        for column in BOOKING_OUTCOMES:
-            channels[column + '_rate'] = rates(channels[column], channels['bookings'])
-        metric_chart(channels, 'Booking performance by channel', 'booking_channel_metric', {
-            'Booking volume': ('bookings', 0, ''),
-            'Check-in rate': ('check_in_rate', 2, '%'),
-            'Cancellation rate': ('canceled_rate', 2, '%'),
-            'No-show rate': ('no_show_rate', 2, '%'),
-        }, [('bookings', 'Total bookings'), ('check_in', 'Check-ins'), ('canceled', 'Canceled'), ('no_show', 'No-shows')])
-    with right:
-        figure(group('booking', 'Payment', 'bookings', selected), 'Payment methods', 'bar', 'Bookings')
+    channels = query(*booking_outcomes_query('Channel', selected), label='channel outcomes')
+    for column in BOOKING_OUTCOMES:
+        channels[column + '_rate'] = rates(channels[column], channels['bookings'])
+    metric_chart(channels, 'Booking performance by channel', 'booking_channel_metric', {
+        'Booking volume': ('bookings', 0, ''),
+        'Check-in rate': ('check_in_rate', 2, '%'),
+        'Cancellation rate': ('canceled_rate', 2, '%'),
+        'No-show rate': ('no_show_rate', 2, '%'),
+    }, [('bookings', 'Total bookings'), ('check_in', 'Check-ins'), ('canceled', 'Canceled'), ('no_show', 'No-shows')])
     chart_pair(
         (group('booking', 'Hotel type', 'bookings', selected), 'Bookings by hotel type', 'bar', 'Bookings'),
-        (group('booking', 'City', 'bookings', selected), 'Bookings by city', 'bar', 'Bookings'),
+        (group('booking', 'Payment', 'bookings', selected), 'Payment methods', 'bar', 'Bookings'),
     )
+    figure(group('booking', 'City', 'bookings', selected), 'Bookings by city', 'bar', 'Bookings')
     download_table(status_counts, 'booking_status', 'Booking status detail', 'Status')
 
 
@@ -553,40 +570,39 @@ def show_stay():
         ('Scheduled room nights', number(stays.room_nights), 'Rooms x scheduled nights'),
         ('Scheduled weekend nights', number(stays.weekend_nights), 'Sum of source weekend nights'),
     ])
-    room_types = query(*stay_relationship_query('Room type', selected), label='stay metrics by room type')
-    left, right = chart_columns('arrivals-and-room-types')
+    left, right = chart_columns('arrivals-and-guest-count')
     with left:
         figure(
             monthly('stay', 'stays', selected, arrival=True),
             'Recorded stays by scheduled arrival month', 'line', 'Recorded stays',
         )
     with right:
-        metric_chart(room_types, 'Stay characteristics by room type', 'stay_room_metric', {
-            'Recorded stays': ('stays', 0, ''),
-            'Average scheduled nights': ('avg_nights', 2, ''),
-            'Average recorded guests': ('avg_guests', 2, ''),
-        }, [('stays', 'Recorded stays')])
+        guest_duration_chart(query(*stay_relationship_query('Guest count', selected), label='guest counts and scheduled nights'))
+    room_types = query(*stay_relationship_query('Room type', selected), label='stay metrics by room type')
+    metric_chart(room_types, 'Stay characteristics by room type', 'stay_room_metric', {
+        'Recorded stays': ('stays', 0, ''),
+        'Average scheduled nights': ('avg_nights', 2, ''),
+        'Average recorded guests': ('avg_guests', 2, ''),
+    }, [('stays', 'Recorded stays')])
+    left, right = chart_columns('stay-length-and-meal-plan-by-customer')
+    with left:
+        customer_types = query(*stay_relationship_query('Customer type', selected), label='scheduled nights by customer type')
+        figure(
+            customer_types.sort_values('avg_nights', ascending=False).rename(columns={'avg_nights': 'value'}),
+            'Scheduled stay duration by customer type', 'bar', 'Avg. scheduled nights',
+        )
+    with right:
+        meal_plan_mix(query(*stay_relationship_query('Meal plan', selected), label='meal preferences by customer type'))
     guest_data = pd.DataFrame(columns=['category', 'value'])
     if stays.stays:
         guest_data = pd.DataFrame({
             'category': ['Adults', 'Children'],
             'value': [stays.adults, stays.children],
         })
-    left, right = chart_columns('guests-and-scheduled-duration')
-    with left:
-        guest_duration_chart(query(*stay_relationship_query('Guest count', selected), label='guest counts and scheduled nights'))
-    with right:
-        customer_types = query(*stay_relationship_query('Customer type', selected), label='scheduled nights by customer type')
-        figure(
-            customer_types.sort_values('avg_nights', ascending=False).rename(columns={'avg_nights': 'value'}),
-            'Scheduled stay duration by customer type', 'bar', 'Avg. scheduled nights',
-        )
-    left, right = chart_columns('meal-plan-and-guest-composition')
-    with left:
-        meal_plan_mix(query(*stay_relationship_query('Meal plan', selected), label='meal preferences by customer type'))
-    with right:
-        figure(guest_data, 'Recorded guest composition', 'bar', 'Guests')
-    figure(group('stay', 'City', 'stays', selected), 'Recorded stays by city', 'bar', 'Recorded stays')
+    chart_pair(
+        (guest_data, 'Recorded guest composition', 'bar', 'Guests'),
+        (group('stay', 'City', 'stays', selected), 'Recorded stays by city', 'bar', 'Recorded stays'),
+    )
     room_type_counts = room_types[['category', 'stays']].rename(columns={'stays': 'value'})
     download_table(room_type_counts, 'stay_room_type', 'Stay detail by room type', 'Room type')
 
@@ -602,12 +618,11 @@ def show_revenue():
         ('Avg. revenue per booking', number(average_per_booking, 2), 'Reported amount / bookings'),
         ('Avg. revenue per check-in', number(average_per_check_in, 2), 'Check-in amount / check-ins'),
     ])
-    chart_pair(
-        (monthly('booking', 'revenue', selected), 'Reported revenue by booking month', 'line', 'Reported amount'),
-        (group('booking', 'City', 'revenue', selected), 'Reported revenue by city', 'bar', 'Reported amount'),
-        widths=(2, 1),
-    )
-    revenue_by_stay_length_chart(query(*revenue_by_stay_length_query(selected), label='check-in revenue by stay length'))
+    left, right = chart_columns('revenue-trend-and-stay-length')
+    with left:
+        figure(monthly('booking', 'revenue', selected), 'Reported revenue by booking month', 'line', 'Reported amount')
+    with right:
+        revenue_by_stay_length_chart(query(*revenue_by_stay_length_query(selected), label='check-in revenue by stay length'))
     left, right = chart_columns('room-type-and-channel-revenue')
     with left:
         room_types = query(*revenue_performance_query('Room type', selected), label='revenue by room type')
@@ -623,12 +638,12 @@ def show_revenue():
             'Avg. reported revenue per booking': ('avg_revenue', 2, ''),
             'Avg. reported revenue per check-in': ('avg_check_in_revenue', 2, ''),
         }, [('bookings', 'Total bookings'), ('check_in', 'Check-ins')])
+    chart_pair(
+        (group('booking', 'City', 'revenue', selected), 'Reported revenue by city', 'bar', 'Reported amount'),
+        (group('booking', 'Status', 'revenue', selected), 'Reported revenue by booking status', 'bar', 'Reported amount'),
+    )
     properties = hotel_performance(selected)
-    left, right = chart_columns('status-and-property-revenue', (1, 2))
-    with left:
-        figure(group('booking', 'Status', 'revenue', selected), 'Reported revenue by booking status', 'bar', 'Reported amount')
-    with right:
-        property_revenue_chart(properties)
+    property_revenue_chart(properties)
     ranking = properties.sort_values(['revenue', 'hotel', 'city'], ascending=[False, True, True])
     download_table(
         ranking[['hotel', 'city', 'revenue']].rename(columns={'revenue': 'value'}),
