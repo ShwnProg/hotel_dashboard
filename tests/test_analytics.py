@@ -9,7 +9,7 @@ from queries import (
     stay_relationship_query, where_clause,
 )
 from analytics import (
-    booking_outcome_shares, meal_plan_shares, month_labels,
+    booking_outcome_shares, meal_plan_shares, month_labels, period_totals,
     percent, property_summary, rates, ratio,
 )
 
@@ -195,6 +195,34 @@ class AnalyticsTests(unittest.TestCase):
         self.assertTrue(meal_plan_shares(self.run_sql(stay_relationship_query('Meal plan', no_data))).empty)
         booking_sql, stay_sql = property_performance_queries(no_data)
         self.assertTrue(property_summary(self.run_sql(booking_sql), self.run_sql(stay_sql)).empty)
+
+
+    def test_olap_time_levels(self):
+        data = self.run_sql(booking_outcomes_query('Month', self.filters))
+        for level, counts in [
+            ('Yearly', [10000]),
+            ('Quarterly', [2575, 2441, 2554, 2430]),
+            ('Monthly', [918,782,875,821,790,830,866,867,821,812,856,762]),
+        ]:
+            totals = period_totals(data, level, ['bookings', 'canceled'], self.filters)
+            self.assertEqual(totals.bookings.tolist(), counts)
+            self.assertEqual(totals.canceled.sum(), 1559)
+
+    def test_status_slice_and_channel_pivot(self):
+        sliced = {**self.filters, 'Status':'Canceled'}
+        row = self.run_sql(kpi_query('booking', sliced)).iloc[0]
+        self.assertEqual((row.bookings, row.canceled), (1559,1559))
+        channels = self.run_sql(booking_outcomes_query('Channel', self.filters))
+        self.assertEqual(channels[['check_in','canceled','no_show']].sum().tolist(), [8169,1559,272])
+        self.assertTrue((channels.bookings == channels.check_in + channels.canceled + channels.no_show).all())
+
+    def test_multi_dimension_dice(self):
+        f = {**self.filters, 'end':20240331, 'City':['Goa','Mumbai'], 'Room type':['Suite','Deluxe']}
+        rows = self.run_sql(group_query('booking','City and room','bookings',f))
+        self.assertEqual(rows.bookings.tolist(),[102,55,159,56])
+        self.assertEqual(self.run_sql(kpi_query('booking', f)).iloc[0].bookings,372)
+        self.assertEqual(self.run_sql(kpi_query('stay', {**self.filters,'City':[]})).iloc[0].stays,8169)
+        self.assertTrue(self.run_sql(group_query('booking','City and room','bookings',{**f,'City':['Missing']})).empty)
 
 if __name__=='__main__':
     unittest.main()

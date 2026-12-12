@@ -63,3 +63,20 @@ def property_summary(bookings, stays):
     denominator = pd.to_numeric(summary['bookings'])
     summary['avg_revenue'] = pd.to_numeric(summary['revenue']).div(denominator.where(denominator > 0))
     return summary
+
+
+def period_totals(data, grouping, measures, selected=None):
+    # All inputs here are additive monthly totals. Never sum averages or rates.
+    freq = {'Monthly': 'M', 'Quarterly': 'Q', 'Yearly': 'Y'}[grouping]
+    dates = month_labels(data)['month_label']
+    periods = dates.dt.to_period(freq)
+    totals = data[measures].apply(pd.to_numeric).groupby(periods).sum()
+    if selected:
+        start = pd.to_datetime(str(selected['start']), format='%Y%m%d')
+        end = pd.to_datetime(str(selected['end']), format='%Y%m%d')
+        totals = totals.reindex(pd.period_range(start, end, freq=freq), fill_value=0)
+    if grouping == 'Quarterly':
+        totals.index = [f'Q{x.quarter} {x.year}' for x in totals.index]
+    else:
+        totals.index = totals.index.strftime('%b %y' if grouping == 'Monthly' else '%Y')
+    return totals
