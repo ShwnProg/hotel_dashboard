@@ -52,7 +52,7 @@ CREATE TABLE `raw_booking` (
   `Lead_Time` int DEFAULT NULL,
   `Weekend_Stay` int DEFAULT NULL,
   `Revenue` int DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --

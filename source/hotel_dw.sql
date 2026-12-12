@@ -27,7 +27,7 @@ CREATE TABLE `dim_booking_channel` (
   `booking_channel` varchar(60) NOT NULL,
   PRIMARY KEY (`booking_channel_key`),
   UNIQUE KEY `booking_channel` (`booking_channel`)
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -52,7 +52,7 @@ CREATE TABLE `dim_booking_status` (
   `booking_status` varchar(20) NOT NULL,
   PRIMARY KEY (`booking_status_key`),
   UNIQUE KEY `booking_status` (`booking_status`)
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -77,7 +77,7 @@ CREATE TABLE `dim_customer_type` (
   `customer_type` varchar(40) NOT NULL,
   PRIMARY KEY (`customer_type_key`),
   UNIQUE KEY `customer_type` (`customer_type`)
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -112,7 +112,7 @@ CREATE TABLE `dim_date` (
   `source_arrival_season` varchar(12) DEFAULT NULL,
   PRIMARY KEY (`date_key`),
   UNIQUE KEY `calendar_date` (`calendar_date`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -139,7 +139,7 @@ CREATE TABLE `dim_hotel` (
   `city` varchar(80) NOT NULL,
   PRIMARY KEY (`hotel_key`),
   UNIQUE KEY `hotel_name` (`hotel_name`,`city`)
-) ENGINE=InnoDB AUTO_INCREMENT=128 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=128 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -164,7 +164,7 @@ CREATE TABLE `dim_meal_plan` (
   `meal_plan` varchar(40) NOT NULL,
   PRIMARY KEY (`meal_plan_key`),
   UNIQUE KEY `meal_plan` (`meal_plan`)
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -189,7 +189,7 @@ CREATE TABLE `dim_payment_method` (
   `payment_method` varchar(40) NOT NULL,
   PRIMARY KEY (`payment_method_key`),
   UNIQUE KEY `payment_method` (`payment_method`)
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -214,7 +214,7 @@ CREATE TABLE `dim_room_type` (
   `room_type` varchar(40) NOT NULL,
   PRIMARY KEY (`room_type_key`),
   UNIQUE KEY `room_type` (`room_type`)
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -282,7 +282,7 @@ CREATE TABLE `fact_booking` (
   CONSTRAINT `fact_booking_ibfk_7` FOREIGN KEY (`booking_channel_key`) REFERENCES `dim_booking_channel` (`booking_channel_key`),
   CONSTRAINT `fact_booking_ibfk_8` FOREIGN KEY (`meal_plan_key`) REFERENCES `dim_meal_plan` (`meal_plan_key`),
   CONSTRAINT `fact_booking_ibfk_9` FOREIGN KEY (`booking_status_key`) REFERENCES `dim_booking_status` (`booking_status_key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -337,7 +337,7 @@ CREATE TABLE `fact_stay` (
   CONSTRAINT `fact_stay_ibfk_6` FOREIGN KEY (`customer_type_key`) REFERENCES `dim_customer_type` (`customer_type_key`),
   CONSTRAINT `fact_stay_ibfk_7` FOREIGN KEY (`booking_channel_key`) REFERENCES `dim_booking_channel` (`booking_channel_key`),
   CONSTRAINT `fact_stay_ibfk_8` FOREIGN KEY (`meal_plan_key`) REFERENCES `dim_meal_plan` (`meal_plan_key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
