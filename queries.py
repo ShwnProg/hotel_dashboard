@@ -109,9 +109,19 @@ def where_clause(filters):
 
     for name, column in FILTER_COLUMNS.items():
         selected_value = filters.get(name)
-        if selected_value:
+        if isinstance(selected_value, (list, tuple)):
+            if selected_value:
+                placeholders = ', '.join(['%s'] * len(selected_value))
+                conditions.append(f'{column} IN ({placeholders})')
+                values.extend(selected_value)
+        elif selected_value:
             conditions.append(f'{column} = %s')
             values.append(selected_value)
+
+    # Only Booking Analytics supplies this filter. Stay rows have no status key.
+    if filters.get('Status'):
+        conditions.append('s.booking_status = %s')
+        values.append(filters['Status'])
 
     where = 'WHERE ' + '\n  AND '.join(conditions)
     return where, tuple(values)
@@ -129,6 +139,14 @@ def group_query(fact, category, measure, filters):
     where, params = where_clause(filters)
     source = FACT_SOURCES[fact]
     expression = MEASURES[measure]
+
+    if category == 'City and room':
+        sql = f'''SELECT h.city AS city, r.room_type AS room_type, {expression} AS bookings
+{source}
+{where}
+GROUP BY h.city, r.room_type
+ORDER BY h.city, r.room_type'''
+        return sql, params
 
     if category == 'Property':
         sql = f"""\
