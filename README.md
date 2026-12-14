@@ -39,7 +39,7 @@ Open the local URL printed in the terminal (normally http://localhost:8501). Ctr
 - `pages/`: Booking, Stay and Revenue pages; Overview is in `app.py` via `dashboard.py`.
 - `source/`: unchanged original dataset, dumps and Workbench models (normalized filenames).
 - `database/`: manual validation and analytics queries; `tests/`: offline reconciliation and SQL tests.
-- [Defense reviewer](docs/Hotel_Data_Warehouse_Reviewer.pdf) includes setup, data lineage, SQL and Python walkthroughs, practice questions and a demo checklist. See `docs/audit_results.json` for the snapshot audit and `docs/test_results.txt` for offline test results.
+- Run the snapshot audit to generate `docs/audit_results.json`.
 
 All pages use a booking-date cohort, with shared dimension filters. The stay arrival chart groups by scheduled check-in date within that cohort. Booking status is displayed in charts rather than used as a global filter, to preserve denominator consistency. Hotel-name filters include all cities with that name; select City to narrow to a property. Revenue currency is not specified; reported amounts are not profit or collected cash. Recorded check-ins do not establish completed stays. No occupancy or RevPAR without room inventory. Zero-denominator rates are N/A.
 

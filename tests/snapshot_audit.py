@@ -73,4 +73,5 @@ def audit():
 if __name__=='__main__':
     result=audit()
     print(json.dumps(result,indent=2))
+    (ROOT/'docs').mkdir(exist_ok=True)
     (ROOT/'docs/audit_results.json').write_text(json.dumps(result,indent=2))
